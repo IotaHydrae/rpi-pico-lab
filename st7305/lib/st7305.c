@@ -300,15 +300,49 @@ static void st7305_mark_dirty(struct st7305 *st7305, int y)
 
 /* ========== drawing ========== */
 
+static bool st7305_is_landscape(const struct st7305 *st7305)
+{
+	return st7305->config.rotation == ST7305_ROTATION_90 ||
+	       st7305->config.rotation == ST7305_ROTATION_270;
+}
+
+int st7305_width(const struct st7305 *st7305)
+{
+	return st7305_is_landscape(st7305) ? ST7305_HEIGHT : ST7305_WIDTH;
+}
+
+int st7305_height(const struct st7305 *st7305)
+{
+	return st7305_is_landscape(st7305) ? ST7305_WIDTH : ST7305_HEIGHT;
+}
+
 void st7305_draw_pixel(struct st7305 *st7305, int x, int y, bool black)
 {
 	uint8_t *cell;
 	uint8_t mask, old, val;
 	unsigned int bit;
+	int logical_x = x;
 
-	if ((unsigned int)x >= ST7305_WIDTH ||
-	    (unsigned int)y >= ST7305_HEIGHT)
+	if ((unsigned int)x >= (unsigned int)st7305_width(st7305) ||
+	    (unsigned int)y >= (unsigned int)st7305_height(st7305))
 		return;
+
+	switch (st7305->config.rotation) {
+	case ST7305_ROTATION_90:
+		x = y;
+		y = ST7305_HEIGHT - 1 - logical_x;
+		break;
+	case ST7305_ROTATION_180:
+		x = ST7305_WIDTH - 1 - x;
+		y = ST7305_HEIGHT - 1 - y;
+		break;
+	case ST7305_ROTATION_270:
+		x = ST7305_WIDTH - 1 - y;
+		y = logical_x;
+		break;
+	case ST7305_ROTATION_0:
+		break;
+	}
 
 	cell = &st7305->fb[(y >> 1) * ST7305_PAGE_BYTES + (x >> 2)];
 	bit = ((x & 3) << 1) | (y & 1);

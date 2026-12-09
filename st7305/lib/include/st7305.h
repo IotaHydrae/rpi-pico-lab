@@ -30,6 +30,14 @@
 #define ST7305_PAGES		(ST7305_HEIGHT / 2)	/* 200 */
 #define ST7305_FB_SIZE		(ST7305_PAGE_BYTES * ST7305_PAGES)
 
+/* Counterclockwise rotation of the image on the native panel. */
+enum st7305_rotation {
+	ST7305_ROTATION_0 = 0,
+	ST7305_ROTATION_90 = 90,
+	ST7305_ROTATION_180 = 180,
+	ST7305_ROTATION_270 = 270,
+};
+
 struct st7305_config {
 	spi_inst_t *spi;
 	uint8_t sck_pin;
@@ -39,6 +47,7 @@ struct st7305_config {
 	uint8_t res_pin;
 	uint8_t te_pin;		/* TE input, syncs RAM writes to the panel */
 	uint32_t baudrate;
+	enum st7305_rotation rotation;
 };
 
 struct st7305 {
@@ -68,6 +77,10 @@ void st7305_display_on(struct st7305 *st7305);
 void st7305_display_off(struct st7305 *st7305);
 void st7305_sleep(struct st7305 *st7305, bool enable);
 void st7305_set_inversion(struct st7305 *st7305, bool on);
+
+/* Logical dimensions and drawing coordinates follow config.rotation. */
+int st7305_width(const struct st7305 *st7305);
+int st7305_height(const struct st7305 *st7305);
 
 /* Drawing: black = true, white = false. */
 void st7305_clear(struct st7305 *st7305, bool black);
@@ -102,7 +115,7 @@ void st7305_te_reset(struct st7305 *st7305);
  */
 bool st7305_wait_te(struct st7305 *st7305, uint32_t timeout_us);
 
-/* Direct access to the framebuffer, in ST7305 RAM layout. */
+/* Direct access to the framebuffer in native, unrotated ST7305 RAM layout. */
 uint8_t *st7305_framebuffer(struct st7305 *st7305);
 
 #endif /* ST7305_H */

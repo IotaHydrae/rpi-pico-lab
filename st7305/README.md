@@ -54,6 +54,27 @@ picotool reboot -f -u && sleep 1 && picotool load -x build/st7305_example.uf2
 `-f` 是必须的：固件运行时会暴露 USB 串口，picotool 需要强制才会把它复位到
 BOOTSEL。只有第一次烧录（板上还没有带 USB CDC 的固件时）需要手动进 BOOTSEL。
 
+### 旋转画面
+
+配置时加 `-DST7305_ROTATION=270` 可让两个示例都以 270° 显示。角度按逆时针
+计算，支持 0°（默认）、90°、180°、270°。90° 和 270° 使用 400×300 画布。
+从 `st7305` 目录编译 270° 固件：
+
+```bash
+cmake -S . -B build-270 -DPICO_BOARD=pico2 -DST7305_ROTATION=270
+cmake --build build-270 -j
+```
+
+### 抖动画面对照
+
+`build/st7305_dither_demo.uf2` 是独立的对照示例。接线相同，烧录后每 7 秒
+在 A（Bayer 16×16）和 B（蓝噪声 32×32）之间切换。两张图使用同一套灰阶
+渐变、色块和白底小字，便于观察规则纹和断笔。
+
+图像已用 Linux ST7305 驱动的阈值离线转换，存为 `example/assets/` 下的
+1 位图。构建时按角度选择 300×400 或 400×300 版式，每帧 15,000 字节，
+位 1 表示黑色。
+
 ## 驱动 API
 
 ```c
@@ -66,6 +87,7 @@ static const struct st7305_config config = {
     .sck_pin = 18, .mosi_pin = 19,
     .cs_pin = 13, .dc_pin = 14, .res_pin = 15, .te_pin = 12,
     .baudrate = 30000000,
+    .rotation = ST7305_ROTATION_0,
 };
 
 st7305_init(&st7305, &config);        /* SPI/GPIO/面板初始化，清屏为白色 */
@@ -74,7 +96,8 @@ st7305_clear(&st7305, false);         /* 白色背景 */
 st7305_draw_pixel(&st7305, 10, 10, true);    /* true = 黑色 */
 st7305_fill_rect(&st7305, 20, 20, 100, 40, true);
 st7305_draw_line(&st7305, 0, 0, 299, 399, true);
-st7305_draw_frame(&st7305, 0, 0, 300, 400, true);
+st7305_draw_frame(&st7305, 0, 0, st7305_width(&st7305),
+                 st7305_height(&st7305), true);
 
 st7305_flush_dirty(&st7305);          /* 只发脏行，动画用 */
 st7305_flush(&st7305);                /* 全帧 15000 字节 */
@@ -84,7 +107,8 @@ st7305_wait_te(&st7305, 100000);      /* true = 等到 TE，false = 超时 */
 
 其他接口：`st7305_display_on/off()`、`st7305_sleep()`、
 `st7305_set_inversion()`、`st7305_te_count()/st7305_te_take_count()/st7305_te_reset()`、
-`st7305_framebuffer()`。
+`st7305_framebuffer()`（直接访问原生 300×400 面板内存，绘图 API 会按
+`config.rotation` 换算坐标）。
 
 ### TE 使用注意
 

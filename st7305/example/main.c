@@ -35,15 +35,14 @@ static const struct st7305_config config = {
 	.res_pin = 15,
 	.te_pin = 12,
 	.baudrate = 30000000,
+	.rotation = ST7305_ROTATION,
 };
 
 /* ========== demo drawing ========== */
 
 #define DEMO_BAR_X		20
-#define DEMO_BAR_Y		310
-#define DEMO_BAR_WIDTH		260
+#define DEMO_BAR_BOTTOM		56
 #define DEMO_BAR_HEIGHT		34
-#define DEMO_BAR_INNER_WIDTH	(DEMO_BAR_WIDTH - 4)
 
 /* Stripe widths used by the test card, in pixels. */
 static const uint8_t demo_widths[] = {1, 2, 3, 4, 6, 8};
@@ -52,24 +51,26 @@ static int demo_bar_width;
 
 static void demo_draw_progress(uint8_t percent)
 {
+	int bar_y = st7305_height(&st7305) - DEMO_BAR_BOTTOM - DEMO_BAR_HEIGHT;
+	int inner_width = st7305_width(&st7305) - 2 * DEMO_BAR_X - 4;
 	int width;
 
 	if (percent > 100)
 		percent = 100;
 
-	width = DEMO_BAR_INNER_WIDTH * percent / 100;
+	width = inner_width * percent / 100;
 
 	if (width < demo_bar_width) {
 		/* wrap-around: repaint the whole bar */
-		st7305_fill_rect(&st7305, DEMO_BAR_X + 2, DEMO_BAR_Y + 2,
-				 DEMO_BAR_INNER_WIDTH, DEMO_BAR_HEIGHT - 4,
+		st7305_fill_rect(&st7305, DEMO_BAR_X + 2, bar_y + 2,
+				 inner_width, DEMO_BAR_HEIGHT - 4,
 				 false);
-		st7305_fill_rect(&st7305, DEMO_BAR_X + 2, DEMO_BAR_Y + 2,
+		st7305_fill_rect(&st7305, DEMO_BAR_X + 2, bar_y + 2,
 				 width, DEMO_BAR_HEIGHT - 4, true);
 	} else if (width > demo_bar_width) {
 		/* only the newly grown segment */
 		st7305_fill_rect(&st7305, DEMO_BAR_X + 2 + demo_bar_width,
-				 DEMO_BAR_Y + 2, width - demo_bar_width,
+				 bar_y + 2, width - demo_bar_width,
 				 DEMO_BAR_HEIGHT - 4, true);
 	}
 
@@ -78,60 +79,69 @@ static void demo_draw_progress(uint8_t percent)
 
 static void demo_draw_test_card(void)
 {
+	int width = st7305_width(&st7305);
+	int height = st7305_height(&st7305);
+	int left = 20, top = 20;
+	int patch_width = width / 2 - 30;
+	int patch_height = (height - 160) / 2;
+	int right = width / 2 + 10, bottom = top + patch_height + 20;
+	int stripe_width = patch_width / (int)ARRAY_SIZE(demo_widths);
+	int stripe_height = patch_height / (int)ARRAY_SIZE(demo_widths);
+	int bar_y = height - DEMO_BAR_BOTTOM - DEMO_BAR_HEIGHT;
 	int i, x, y;
 
 	st7305_clear(&st7305, false); /* white background */
 
 	/* double border */
-	st7305_draw_frame(&st7305, 0, 0, ST7305_WIDTH, ST7305_HEIGHT,
-			  true);
-	st7305_draw_frame(&st7305, 4, 4, ST7305_WIDTH - 8,
-			  ST7305_HEIGHT - 8, true);
+	st7305_draw_frame(&st7305, 0, 0, width, height, true);
+	st7305_draw_frame(&st7305, 4, 4, width - 8, height - 8, true);
 
 	/* checkerboard, 10x10 px cells */
-	for (y = 20; y < 140; y++)
-		for (x = 20; x < 140; x++)
-			if ((((x - 20) / 10) + ((y - 20) / 10)) & 1)
-				st7305_draw_pixel(&st7305, x, y, true);
+	for (y = 0; y < patch_height; y++)
+		for (x = 0; x < patch_width; x++)
+			if (((x / 10) + (y / 10)) & 1)
+				st7305_draw_pixel(&st7305, left + x, top + y,
+						  true);
 
 	/* vertical stripes */
 	for (i = 0; i < (int)ARRAY_SIZE(demo_widths); i++) {
-		int width = demo_widths[i];
-		int stripe_x = 160 + i * 20;
+		int thickness = demo_widths[i];
+		int stripe_x = right + i * stripe_width;
 		int dx, k;
 
-		for (dx = 0; dx + width <= 20; dx += 2 * width)
-			for (k = 0; k < width; k++)
+		for (dx = 0; dx + thickness <= stripe_width; dx += 2 * thickness)
+			for (k = 0; k < thickness; k++)
 				st7305_draw_line(&st7305,
-						 stripe_x + dx + k, 20,
-						 stripe_x + dx + k, 139,
-						 true);
+						 stripe_x + dx + k, top,
+						 stripe_x + dx + k,
+						 top + patch_height - 1, true);
 	}
 
 	/* horizontal stripes */
 	for (i = 0; i < (int)ARRAY_SIZE(demo_widths); i++) {
-		int height = demo_widths[i];
-		int stripe_y = 160 + i * 20;
+		int thickness = demo_widths[i];
+		int stripe_y = bottom + i * stripe_height;
 		int dy, k;
 
-		for (dy = 0; dy + height <= 20; dy += 2 * height)
-			for (k = 0; k < height; k++)
-				st7305_draw_line(&st7305, 20,
-						 stripe_y + dy + k, 139,
+		for (dy = 0; dy + thickness <= stripe_height; dy += 2 * thickness)
+			for (k = 0; k < thickness; k++)
+				st7305_draw_line(&st7305, left,
+						 stripe_y + dy + k,
+						 left + patch_width - 1,
 						 stripe_y + dy + k, true);
 	}
 
 	/* cross-hatch */
-	for (y = 0; y < 120; y++)
-		for (x = 0; x < 120; x++)
+	for (y = 0; y < patch_height; y++)
+		for (x = 0; x < patch_width; x++)
 			if (((x + y) % 16) < 2 ||
-			    ((x - y + 120) % 16) < 2)
-				st7305_draw_pixel(&st7305, 160 + x,
-						  160 + y, true);
+			    ((x - y + (patch_height + 15) / 16 * 16 + 8) % 16) < 2)
+				st7305_draw_pixel(&st7305, right + x,
+						  bottom + y, true);
 
 	/* progress bar frame */
-	st7305_draw_frame(&st7305, DEMO_BAR_X, DEMO_BAR_Y, DEMO_BAR_WIDTH,
-			  DEMO_BAR_HEIGHT, true);
+	st7305_draw_frame(&st7305, DEMO_BAR_X, bar_y,
+			  width - 2 * DEMO_BAR_X, DEMO_BAR_HEIGHT, true);
 	demo_bar_width = 0;
 }
 
@@ -163,8 +173,9 @@ int main(void)
 	panel_hz = st7305_te_take_count(&st7305);
 
 	if (stdio_usb_connected()) {
-		printf("ST7305 W420: %dx%d, fb %d bytes, SPI req %lu Hz, actual %u Hz\n",
-		       ST7305_WIDTH, ST7305_HEIGHT, ST7305_FB_SIZE,
+		printf("ST7305 W420: %dx%d, rotation %u, fb %d bytes, SPI req %lu Hz, actual %u Hz\n",
+		       st7305_width(&st7305), st7305_height(&st7305),
+		       (unsigned int)config.rotation, ST7305_FB_SIZE,
 		       (unsigned long)config.baudrate,
 		       (unsigned)spi_get_baudrate(config.spi));
 		printf("bench: card render %lu us, full flush %lu us (%lu fps), TE %lu Hz\n",
